@@ -250,24 +250,21 @@ function endDrag(e) {
 }
 for (const evt of ['pointerup','pointercancel','blur']) window.addEventListener(evt, endDrag);
 $('reset').onclick = () => {if (ready()) {draft.clear(); paint();}};
-// The count belongs to the other saved responses. Painting or clearing a draft
-// must never erase those conflicts or treat them as the current person's own.
+// Keep other people's conflicts visible while marking or clearing your own.
 function renderOthers() {
-  const counts = new Uint8Array(cells.length);
+  const blocked = new Set();
   records.forEach((person, index) => {
     if (index === selected || !person.version) return;
-    for (const id of person.busy) counts[id]++;
+    for (const id of person.busy) blocked.add(id);
   });
   cells.forEach((cell, id) => {
-    const count = counts[id];
-    const who = selected === null ? 'professor' : 'other professor';
-    const status = count
-      ? count + ' ' + who + (count === 1 ? ' is' : 's are') + ' unavailable'
-      : selected === null ? 'No reported conflicts' : 'No other reported conflicts';
-    cell.classList.toggle('others', count > 0);
-    if (count) cell.dataset.count = count;
-    else delete cell.dataset.count;
+    const busy = blocked.has(id);
+    const status = busy ? 'Busy — a professor cannot attend' :
+      selected === null ? 'No reported conflicts' : 'No other reported conflicts';
+    cell.classList.toggle('others', busy);
+    cell.textContent = busy ? 'BUSY' : '';
     cell.title = cell.dataset.time + ' · ' + status;
+    cell.setAttribute('aria-label', (busy ? 'Busy. ' : '') + (selected === null ? '' : 'Mark me unavailable. ') + cell.dataset.time);
     cell.setAttribute('aria-description', status);
   });
 }
