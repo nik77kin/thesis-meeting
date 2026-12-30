@@ -20,3 +20,6 @@ const html = read('template.html')
   .replace('</body>',()=>'<script>'+js+'</script></body>');
 if (html.includes('data-invite=') || html.includes('data-view=') || html.includes('src="sjtu.png"')) throw Error('Check template');
 writeFileSync('index.html',html);
+// Package only the public calendar. Never include an invitation or saved data.
+const {execFileSync} = createRequire(import.meta.url)('node:child_process');
+execFileSync('python', ['-c', "from zipfile import ZipFile, ZIP_DEFLATED; z=ZipFile('SJTU-Meeting.zip','w',compression=ZIP_DEFLATED); z.write('index.html','SJTU-Meeting.html'); z.close()"]);

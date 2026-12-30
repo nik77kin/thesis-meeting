@@ -6,8 +6,8 @@ import {freeByDay, reportCSV} from './lib/report.js';
 const $ = id => document.getElementById(id);
 const $q = sel => document.querySelector(sel);
 const local = location.protocol === 'file:';
-const key = location.hash.slice(1) || (local && document.body.dataset.invite) || '';
-const invite = 'https://nik77kin.github.io/thesis-meeting/#' + key;
+let key = location.hash.slice(1) || (local && document.body.dataset.invite) || '';
+const download = 'https://github.com/nik77kin/thesis-meeting/raw/refs/heads/main/SJTU-Meeting.zip';
 const reviewLink = new URLSearchParams(location.search).get('view') === 'availability' || (local && document.body.dataset.view === 'availability');
 let room;
 let records = [], selected = null, baseVersion = 0, draft = new Set(), original = new Set();
@@ -47,7 +47,20 @@ async function copyText(text, success) {
   try { await navigator.clipboard.writeText(text); tell(success); }
   catch { await ask('Copy to clipboard', 'Select and copy this text.', 'Done', text); }
 }
-$('copy').onclick = () => copyText(invite, 'Meeting link copied');
+if (local) {
+  $q('#copy span').textContent = 'Copy invite';
+  $('copy').setAttribute('aria-label','Copy calendar download and invitation code');
+  $('inviteLink').placeholder = 'Paste your invitation code or link';
+  $('inviteLink').type = 'text';
+  $('inviteLink').setAttribute('aria-label','Invitation code or link');
+  $('privacy').textContent = 'This file syncs online. Anyone with the invitation can view and edit responses. Share it only with the committee.';
+}
+$('copy').onclick = () => {
+  const invite = 'https://nik77kin.github.io/thesis-meeting/#' + key;
+  const instructions = 'Thesis Proposal Meeting · January 11–15, 2027\nDownload the calendar from GitHub, extract the ZIP, and open SJTU-Meeting.html in your browser.\n' + download +
+    '\n\nInvitation code\n' + key + '\n\nChoose your name, mark the times you cannot attend, and confirm your response. No account is needed.';
+  return copyText(local ? instructions : invite, local ? 'Download instructions and invitation code copied' : 'Meeting link copied');
+};
 $('retry').onclick = $('reconnect').onclick = () => refresh();
 $('openInvite').onclick = () => {
   const fragment = $('inviteLink').value.trim().split('#').pop();
@@ -55,8 +68,14 @@ $('openInvite').onclick = () => {
     $('loadMessage').textContent = 'Check that the entire invitation link is included.';
     return;
   }
-  location.hash = fragment;
+  if (local) {
+    key = fragment;
+    $('pasteLink').hidden = true;
+    $('inviteLink').value = '';
+    refresh();
+  } else location.hash = fragment;
 };
+$('inviteLink').addEventListener('keydown', e => { if(e.key === 'Enter') $('openInvite').click(); });
 window.addEventListener('hashchange', () => location.reload());
 window.addEventListener('beforeunload', e => {
   if (different() || saving) {e.preventDefault(); e.returnValue = true;}
@@ -69,7 +88,8 @@ async function request(action, payload = {}) {
 function loadError(invalid) {
   $('loadTitle').textContent = invalid ? 'Open your meeting invitation' : 'Couldn’t load shared responses';
   $('loadMessage').textContent = invalid
-    ? 'Use the complete link from the organizer, including the part after the # sign.'
+    ? local ? 'Enter the invitation code or paste the full meeting link. No sign-up is required.'
+      : 'Use the complete link from the organizer, including the part after the # sign.'
     : 'The calendar needs a connection to MantleDB. Please try again or open the full invitation in another browser.';
   $('retry').hidden = invalid;
   $('pasteLink').hidden = !invalid;

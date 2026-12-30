@@ -2,6 +2,8 @@
 
 This student-organized calendar runs on GitHub Pages. Use the full invitation from the organizer. The root URL alone cannot open the meeting.
 
+If Pages is unreachable, [download the calendar from GitHub](https://github.com/nik77kin/thesis-meeting/raw/refs/heads/main/SJTU-Meeting.zip). Extract **SJTU-Meeting.html** and open it in a desktop browser. Paste the organizer’s invitation code or full invitation link. The downloaded page needs internet access to sync with the same meeting. No installation or account is required.
+
 1. Open the link. Blue numbers count the professors who already marked each half hour unavailable.
 2. Choose your name and mark every time you cannot attend, including overlaps. Pink crosses show your own marks. Click or drag to edit, or tap a weekday heading to toggle a whole day.
 3. Save and confirm, or choose **I’m free all week**. To edit, use the same link and name.
