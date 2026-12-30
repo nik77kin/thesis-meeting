@@ -1,11 +1,14 @@
 import {days, rows, clock, date, meetingOptions, summarize} from './lib/schedule.js';
 import {openRoom} from './lib/room.js';
 import {packet} from './lib/invitation.js';
+import {freeByDay, reportCSV} from './lib/report.js';
 
 const $ = id => document.getElementById(id);
 const $q = sel => document.querySelector(sel);
-const key = location.hash.slice(1);
-const invite = location.origin + location.pathname + location.hash;
+const local = location.protocol === 'file:';
+const key = location.hash.slice(1) || (local && document.body.dataset.invite) || '';
+const invite = 'https://nik77kin.github.io/thesis-meeting/#' + key;
+const reviewLink = new URLSearchParams(location.search).get('view') === 'availability' || (local && document.body.dataset.view === 'availability');
 let room;
 let records = [], selected = null, baseVersion = 0, draft = new Set(), original = new Set();
 let drag = null, saving = false, refreshing = false, inResults = false, toastTimer;
@@ -46,6 +49,14 @@ async function copyText(text, success) {
 }
 $('copy').onclick = () => copyText(invite, 'Meeting link copied');
 $('retry').onclick = $('reconnect').onclick = () => refresh();
+$('openInvite').onclick = () => {
+  const fragment = $('inviteLink').value.trim().split('#').pop();
+  if (!/^[\w-]{24}$/.test(fragment) || fragment === key) {
+    $('loadMessage').textContent = 'Check that the entire invitation link is included.';
+    return;
+  }
+  location.hash = fragment;
+};
 window.addEventListener('hashchange', () => location.reload());
 window.addEventListener('beforeunload', e => {
   if (different() || saving) {e.preventDefault(); e.returnValue = true;}
@@ -61,9 +72,11 @@ function loadError(invalid) {
     ? 'Use the complete link from the organizer, including the part after the # sign.'
     : 'The calendar needs a connection to MantleDB. Please try again or open the full invitation in another browser.';
   $('retry').hidden = invalid;
+  $('pasteLink').hidden = !invalid;
 }
 function sync(data) {
   $('offline').hidden = true;
+  $('checkedAt').textContent = 'Checked at ' + new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Shanghai'}) + ' Shanghai time';
   const first = !records.length;
   const updated = first || data.responses.some((r,i) => r.version > records[i].version);
   if (!updated) return;
@@ -80,6 +93,8 @@ function sync(data) {
     $('planner').hidden = false;
     $('privacy').hidden = false;
     $('copy').disabled = false;
+    $('review').hidden = false;
+    if (reviewLink) {showGroup(true); return;}
   }
   if (stale() && !different() && !drag && !saving && !$('modal').open) resetDraft();
   render();
@@ -276,6 +291,7 @@ function render() {
     : n ? 'Remaining times are provisional until all four professors respond.'
     : 'Each reported conflict rules out any one-hour meeting that overlaps it.';
   $('toggle').disabled = saving;
+  $('review').disabled = saving;
   renderOthers();
   paint();
   if (inResults) renderGroup(options,n);
@@ -284,16 +300,62 @@ function showGroup(show) {
   inResults = show;
   $('personal').hidden = show;
   $('results').hidden = !show;
-  $q('#toggle span').textContent = show ? 'Back to my schedule' : 'View group times';
+  $('planner').classList.toggle('reviewing',show);
+  $('review').textContent = show ? 'Back to calendar' : 'View availability';
   render();
   const target = show ? $('results') : $('personal');
   if (show) $q('#results h2').focus({preventScroll:true});
-  if (innerWidth<=820) target.scrollIntoView({block:'start'});
+  if (innerWidth<=820) (show ? target : $('identity')).scrollIntoView({block:'start'});
   refresh();
 }
-$('toggle').onclick = () => showGroup(!inResults);
+$('review').onclick = $('toggle').onclick = () => showGroup(!inResults);
 $('closeResults').onclick = $('back').onclick = () => showGroup(false);
+$('export').onclick = () => {
+  const url = URL.createObjectURL(new Blob([reportCSV(records)],{type:'text/csv;charset=utf-8'}));
+  const a = node('a');
+  a.href = url;
+  a.download = 'SJTU-availability-2027-01-11-to-15.csv';
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+function renderIndividual(n) {
+  $('reviewHint').textContent = n + ' of 4 responded · Free times from saved responses, 09:00–18:00 in Shanghai (UTC+8).';
+  const table = node('table','availability');
+  table.setAttribute('aria-label','Free time by professor and day');
+  const header = table.createTHead().insertRow();
+  for (const label of ['Professor', ...days.map((day,d)=>day.slice(0,3)+' '+(11+d))]) {
+    const th = node('th','',label);
+    th.scope='col';
+    header.append(th);
+  }
+  const body = table.createTBody();
+  for (const record of records) {
+    const row = body.insertRow();
+    const name = node('th','',record.name);
+    name.scope = 'row';
+    row.append(name);
+    const ranges = freeByDay(record);
+    if (!ranges) {
+      const pending = node('td','pending','Awaiting response');
+      pending.colSpan = 5;
+      row.append(pending);
+      continue;
+    }
+    ranges.forEach((times,d) => {
+      const cell = node('td',times.length ? 'free' : 'full');
+      cell.dataset.day = days[d].slice(0,3)+' '+(11+d);
+      const list = node('div');
+      for (const time of times.length ? times : ['Unavailable']) list.append(node('span','',time));
+      cell.append(list);
+      row.append(cell);
+    });
+  }
+  $('individual').replaceChildren(table);
+}
 function renderGroup(options,n) {
+  renderIndividual(n);
   const pending = records.filter(r=>!r.version).map(r=>r.name);
   const count = options.flat().length;
   const qualifier = n === 4 ? 'All four professors are free at these times.' :
