@@ -1,10 +1,12 @@
 import {days, rows, clock, date, meetingOptions, summarize} from './lib/schedule.js';
+import {openRoom} from './lib/room.js';
+import {packet} from './lib/invitation.js';
 
 const $ = id => document.getElementById(id);
 const $q = sel => document.querySelector(sel);
-const endpoint = 'https://proposal-week-jan-11-2027.crimeluis259.chatgpt.site/api/meeting';
 const key = location.hash.slice(1);
 const invite = location.origin + location.pathname + location.hash;
+let room;
 let records = [], selected = null, baseVersion = 0, draft = new Set(), original = new Set();
 let drag = null, saving = false, refreshing = false, inResults = false, toastTimer;
 const cells = [], headers = [], people = [];
@@ -50,26 +52,14 @@ window.addEventListener('beforeunload', e => {
 });
 
 async function request(action, payload = {}) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15500);
-  try {
-    const res = await fetch(endpoint, {
-      method:'POST', credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer',
-      headers:{'Content-Type':'text/plain;charset=UTF-8'},
-      body:JSON.stringify({action, key, ...payload}), signal:controller.signal
-    });
-    if (res.status === 403) throw new Error('invite');
-    if (!res.ok && res.status !== 409) throw new Error('connection');
-    const data = await res.json();
-    if (!Array.isArray(data.responses) || data.responses.length !== 4) throw new Error('connection');
-    return data;
-  } finally { clearTimeout(timeout); }
+  if (!room) room = await openRoom(key, packet);
+  return action === 'save' ? room.save(payload) : room.read();
 }
 function loadError(invalid) {
-  $('loadTitle').textContent = invalid ? 'Open your meeting invitation' : 'Couldn’t load the schedule';
+  $('loadTitle').textContent = invalid ? 'Open your meeting invitation' : 'Couldn’t load shared responses';
   $('loadMessage').textContent = invalid
     ? 'Use the complete link from the organizer, including the part after the # sign.'
-    : 'Please check your connection and try again.';
+    : 'The calendar needs a connection to MantleDB. Please try again or open the full invitation in another browser.';
   $('retry').hidden = invalid;
 }
 function sync(data) {
@@ -88,13 +78,14 @@ function sync(data) {
     buildPeople();
     $('loading').hidden = true;
     $('planner').hidden = false;
+    $('privacy').hidden = false;
     $('copy').disabled = false;
   }
   if (stale() && !different() && !drag && !saving && !$('modal').open) resetDraft();
   render();
 }
 async function refresh() {
-  if (saving || refreshing || document.hidden) return;
+  if (saving || refreshing || document.hidden || drag) return;
   if (!/^[\w-]{24}$/.test(key)) {loadError(true); return;}
   refreshing = true;
   if (!records.length) {
@@ -163,8 +154,8 @@ function buildCalendar() {
       const id = d * rows + r;
       const button = node('button', 'slot');
       button.dataset.id = id;
-      button.title = date(d) + ' · ' + clock(r) + '–' + clock(r+1);
-      button.setAttribute('aria-label', 'Unavailable ' + button.title);
+      button.dataset.time = date(d) + ' · ' + clock(r) + '–' + clock(r+1);
+      button.setAttribute('aria-label', 'Unavailable ' + button.dataset.time);
       button.addEventListener('pointerdown', e => begin(e,id));
       button.onclick = e => {
         if (!ready()) return needName();
@@ -224,6 +215,27 @@ function endDrag(e) {
 }
 for (const evt of ['pointerup','pointercancel','blur']) window.addEventListener(evt, endDrag);
 $('reset').onclick = () => {if (ready()) {draft.clear(); paint();}};
+// The count belongs to the other saved responses. Painting or clearing a draft
+// must never erase those conflicts or treat them as the current person's own.
+function renderOthers() {
+  const counts = new Uint8Array(cells.length);
+  records.forEach((person, index) => {
+    if (index === selected || !person.version) return;
+    for (const id of person.busy) counts[id]++;
+  });
+  cells.forEach((cell, id) => {
+    const count = counts[id];
+    const who = selected === null ? 'professor' : 'other professor';
+    const status = count
+      ? count + ' ' + who + (count === 1 ? ' is' : 's are') + ' unavailable'
+      : selected === null ? 'No reported conflicts' : 'No other reported conflicts';
+    cell.classList.toggle('others', count > 0);
+    if (count) cell.dataset.count = count;
+    else delete cell.dataset.count;
+    cell.title = cell.dataset.time + ' · ' + status;
+    cell.setAttribute('aria-description', status);
+  });
+}
 function paint() {
   const chosen = selected !== null;
   cells.forEach((cell,i) => {
@@ -237,14 +249,14 @@ function paint() {
   headers.forEach(btn => {btn.disabled = !ready();});
   const dirty = different();
   $('reset').disabled = !ready() || !draft.size;
-  $('total').textContent = draft.size ? draft.size/2 + ' h blocked' : '';
   $('save').disabled = !ready() || (!!baseVersion && !dirty && !stale());
+  $('save').hidden = !chosen;
   $q('#save span').textContent = saving ? 'Saving…' : stale() ? 'Review update' :
     baseVersion && !dirty ? 'Saved' : !draft.size ? 'I’m free all week' : baseVersion ? 'Update response' : 'Save response';
   $('saveHint').textContent = !chosen ? 'Select your name to start.' :
     stale() ? 'This response changed on another device.' :
     baseVersion && !dirty ? 'Response saved for ' + records[selected].name + '.' :
-    draft.size ? 'Saving for ' + records[selected].name : 'No conflicts marked for ' + records[selected].name + '.';
+    draft.size ? records[selected].name + ' · ' + draft.size/2 + ' h marked' : 'No conflicts marked for ' + records[selected].name + '.';
 }
 function render() {
   const n = records.filter(r=>r.version).length;
@@ -262,8 +274,9 @@ function render() {
     ? count + (count===1?' one-hour option works':' one-hour options work') + ' for everyone.'
     : 'No full hour works for everyone this week.'
     : n ? 'Remaining times are provisional until all four professors respond.'
-    : 'As responses come in, any time with a conflict is ruled out.';
+    : 'Each reported conflict rules out any one-hour meeting that overlaps it.';
   $('toggle').disabled = saving;
+  renderOthers();
   paint();
   if (inResults) renderGroup(options,n);
 }
@@ -336,5 +349,5 @@ $('save').onclick = async () => {
 };
 document.addEventListener('visibilitychange', () => {if(!document.hidden) refresh();});
 window.addEventListener('online', refresh);
-setInterval(() => {if (records.length && !drag && !$('modal').open) refresh();},25000);
+setInterval(() => {if (records.length && !drag && !$('modal').open) refresh();},20000);
 refresh();

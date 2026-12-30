@@ -1,15 +1,20 @@
 # Thesis Proposal Meeting
 
-A single-week conflict calendar hosted on GitHub Pages. Use the **complete invitation link** from the organizer. The site root alone has no access to the participant list, title, or saved responses.
+This student-organized calendar runs on GitHub Pages. Use the full invitation from the organizer. The root URL alone cannot open the meeting.
 
-1. Choose your name. Mark times you cannot attend by clicking or dragging over 30-minute blocks. Select a weekday heading to toggle the whole day.
-2. Save and confirm, or select **I’m free all week** and confirm. Use the same invitation to edit your response.
-3. Open **View group times** to see one-hour options. They stay provisional until all four responses are in. Selecting a time copies text, without making a booking.
+1. Open the link. Blue numbers count the professors who already marked each half hour unavailable.
+2. Choose your name and mark every time you cannot attend, including overlaps. Pink crosses show your own marks. Click or drag to edit, or tap a weekday heading to toggle a whole day.
+3. Save and confirm, or choose **I’m free all week**. To edit, use the same link and name.
+4. **View group times** shows uninterrupted one-hour options starting every half hour. Results stay provisional until all four people respond. Choosing a time copies the meeting details without making a booking.
 
-The page uses Shanghai time (UTC+8), 09:00–18:00, January 11–15, 2027. It requires JavaScript. No account, tracking scripts, calendar permissions, or browser storage are required. Anyone with the invitation can view and update responses. Keep it inside the committee.
+The meeting window is January 11–15, 2027 from 09:00 to 18:00 Shanghai time (UTC+8). No sign-up, login, calendar permissions or tracking scripts. All link holders can view and change any response. Share the invitation only within the committee.
 
-## Implementation
+## How it works
 
-GitHub Pages serves the static files on the main branch. An independent Cloudflare D1 service on ChatGPT Sites handles shared storage. The invitation lives in the URL fragment. It is sent in a POST body only to the shared service. Participant details, the invitation code, and proposal file are excluded from this repository. Concurrent saves use per-person version checks.
+GitHub Pages serves this directory directly from main. The page includes local fonts and artwork. It uses standard Web Crypto to unlock the encrypted invitation in lib/invitation.js using the URL fragment. Keep the full URL out of public commits, logs, issue reports and screenshots.
 
-The bilingual [SJTU wordmark](https://vi.sjtu.edu.cn/index.php/articles/bulletin/13) belongs to Shanghai Jiao Tong University. The gate illustration is AI-generated. DM Sans and Source Serif 4 are distributed with their licenses in the fonts directory. This is a student-organized meeting, independent of the university’s scheduling systems.
+[Metered free storage at MantleDB](https://mantledb.sh/) holds four encrypted half-hour masks in one dedicated private namespace. This is the only remote data API. Names and meeting details are never sent to that service. The invitation unlocks access to this single meeting, with no authority over any GitHub repository. Responses are loaded when opening the page, when returning to the tab, and at 20-second intervals while visible. Writes use independent merge-patch fields. The page checks a participant’s saved revision before writing and verifies it afterwards. Simultaneous changes to the same person can still race. Do not rely on this small-group calendar for identity verification or guaranteed long-term retention.
+
+Run the tests with Node 24 or newer using `node --test tests/*.test.mjs`. They use synthetic participants and an in-memory store.
+
+The bilingual [SJTU wordmark](https://vi.sjtu.edu.cn/index.php/articles/bulletin/13) belongs to Shanghai Jiao Tong University. The gate illustration is AI-generated. DM Sans and Source Serif 4 are distributed with their licenses in the fonts directory.

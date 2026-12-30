@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#a61932">
   <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://proposal-week-jan-11-2027.crimeluis259.chatgpt.site; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://mantledb.sh; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Thesis Proposal Meeting · SJTU Global College</title>
   <meta name="description" content="Mark the times you can't attend on January 11–15, 2027. Find a shared hour for the thesis proposal meeting.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js"></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script type="module" src="app.js?v=2"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -68,16 +68,19 @@
         <div class="worktop">
           <div>
             <h2><span class="step">2</span>Mark unavailable times</h2>
-            <p class="hint">Click or drag over the times you <strong>can’t attend</strong>. Each block is 30 minutes.</p>
+            <p class="hint">Click or drag to mark when you <strong>can’t attend</strong>, even if others are busy. Each block is 30 minutes.</p>
           </div>
           <button id="reset" class="link" disabled><svg><use href="#clear"/></svg>Clear</button>
         </div>
         <div id="calendarWrap">
-          <div id="week"></div>
           <div class="under">
-            <div class="legend"><span><i></i>Available</span><span><i class="busy"></i>Unavailable</span></div>
-            <span id="total" aria-live="polite"></span>
+            <div class="legend">
+              <span><i></i>No conflicts yet</span>
+              <span><i class="others" aria-hidden="true">#</i>Others busy</span>
+              <span><i class="busy" aria-hidden="true">×</i>You’re busy</span>
+            </div>
           </div>
+          <div id="week" role="group" aria-label="Unavailable times in Shanghai time. Numbers show how many other professors are busy."></div>
         </div>
         <div class="saveRow">
           <span class="saveHint" id="saveHint" role="status"></span>
@@ -90,6 +93,7 @@
         <div class="saveRow"><span>All times are UTC+8</span><button class="outline" id="back">My schedule</button></div>
       </section>
     </div>
+    <p class="privacy" hidden id="privacy">No account needed. Anyone with this link can view and edit responses. Share it only with the committee.</p>
   </main>
   <div id="toast" role="status" hidden></div>
   <dialog id="modal" aria-labelledby="dialogTitle">
